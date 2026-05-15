@@ -1,0 +1,63 @@
+services:
+  kin-con-server:
+    build: ./kin-con-server
+    ports:
+      - "8080:8000"
+    environment:
+      - MCP_SERVER_URL=http://mcp-server:8001/mcp
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5:7b}
+      - DATA_DIR=/data
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    volumes:
+      - kin-con-data:/data
+    restart: unless-stopped
+
+  mcp-server:
+    build: ./mcp-server
+    ports:
+      - "8001:8001"
+    environment:
+      - DATA_DIR=/data
+      - OMIKUJI_URL=http://omikuji-api:8002/fortune
+    depends_on:
+      omikuji-api:
+        condition: service_healthy
+    volumes:
+      - mcp-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.socket(); s.settimeout(2); s.connect(('localhost', 8001)); s.close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  omikuji-api:
+    build: ./omikuji-api
+    ports:
+      - "8002:8002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  kin-con-data:
+  mcp-data:
+  ollama-data:

@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>kin-con</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f1117; --surface: #1a1d27; --surface2: #22263a; --border: #2e3148;
+      --accent: #6c63ff; --accent2: #4ade80; --text: #e2e8f0; --text-muted: #7c8298;
+      --danger: #f87171; --warn: #fbbf24; --sidebar-w: 220px;
+    }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+    #sidebar { width: var(--sidebar-w); background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+    #sidebar-logo { padding: 20px 16px 12px; font-size: 20px; font-weight: 700; color: var(--accent); letter-spacing: .5px; }
+    #sidebar-logo span { font-size: 10px; color: var(--text-muted); display: block; font-weight: 400; margin-top: 2px; }
+    nav { flex: 1; padding: 8px 0; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 16px; cursor: pointer; border-radius: 6px; margin: 2px 8px; font-size: 14px; color: var(--text-muted); transition: all .15s; }
+    .nav-item:hover { background: var(--surface2); color: var(--text); }
+    .nav-item.active { background: var(--accent); color: #fff; }
+    .nav-item svg { width: 16px; height: 16px; flex-shrink: 0; }
+    #mcp-status { padding: 12px 16px; font-size: 11px; border-top: 1px solid var(--border); color: var(--text-muted); }
+    #mcp-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); margin-right: 6px; }
+    #mcp-dot.ok { background: var(--accent2); }
+    #main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .page-header { padding: 20px 24px 12px; border-bottom: 1px solid var(--border); font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .page { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+    .page.active { display: flex; }
+
+    /* Chat */
+    #chat-messages { flex: 1; overflow-y: auto; padding: 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+    .msg { max-width: 720px; padding: 12px 16px; border-radius: 10px; font-size: 14px; line-height: 1.65; word-break: break-word; }
+    .msg.user { background: var(--accent); align-self: flex-end; }
+    .msg.assistant { background: var(--surface2); align-self: flex-start; border: 1px solid var(--border); }
+    .msg.error { background: #3b1111; border: 1px solid var(--danger); color: var(--danger); align-self: flex-start; }
+    .tool-block { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-top: 8px; font-size: 12px; }
+    .tool-block summary { padding: 6px 10px; cursor: pointer; color: var(--text-muted); user-select: none; }
+    .tool-block pre { padding: 8px 10px; overflow-x: auto; color: var(--accent2); border-top: 1px solid var(--border); white-space: pre-wrap; }
+    #chat-form { display: flex; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--border); background: var(--surface); flex-shrink: 0; }
+    #chat-input { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; color: var(--text); font-size: 14px; resize: none; height: 44px; font-family: inherit; }
+    #chat-input:focus { outline: none; border-color: var(--accent); }
+    #chat-send { background: var(--accent); border: none; border-radius: 8px; padding: 0 18px; color: #fff; cursor: pointer; font-size: 14px; font-weight: 600; transition: opacity .15s; }
+    #chat-send:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Metrics */
+    .metrics-scroll { flex: 1; overflow-y: auto; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; padding: 20px 24px 12px; }
+    .metric-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 18px; }
+    .metric-card .label { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+    .metric-card .value { font-size: 26px; font-weight: 700; color: var(--accent); }
+    .range-bar { display: flex; gap: 6px; padding: 0 24px 16px; flex-wrap: wrap; }
+    .range-btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 12px; color: var(--text-muted); cursor: pointer; font-size: 12px; transition: all .15s; }
+    .range-btn:hover { border-color: var(--accent); color: var(--text); }
+    .range-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 24px 16px; }
+    .chart-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .chart-box .chart-title { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; }
+    .section-title { font-size: 13px; font-weight: 600; color: var(--text-muted); padding: 0 24px 8px; }
+    .tool-rank { display: flex; align-items: center; gap: 10px; padding: 8px 24px; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .tool-rank .rank { color: var(--text-muted); width: 20px; text-align: right; }
+    .tool-rank .tname { flex: 1; }
+    .tool-rank .tcount { color: var(--accent2); font-weight: 600; }
+
+    /* Logs */
+    .logs-toolbar { display: flex; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .logs-toolbar input { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--text); font-size: 13px; }
+    .logs-toolbar input:focus { outline: none; border-color: var(--accent); }
+    .btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 14px; color: var(--text); cursor: pointer; font-size: 13px; transition: border-color .15s; }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .btn.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+    .btn.small { padding: 4px 10px; font-size: 12px; }
+    #logs-table-wrap { flex: 1; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th { position: sticky; top: 0; background: var(--surface); padding: 10px 16px; text-align: left; font-weight: 500; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+    td { padding: 10px 16px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); }
+    tr:hover td { background: var(--surface2); }
+    .tag { display: inline-block; background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 11px; margin: 1px; color: var(--accent2); }
+    .mono { font-family: monospace; font-size: 11px; color: var(--text-muted); }
+    .empty-state { text-align: center; color: var(--text-muted); padding: 48px; font-size: 14px; }
+    .session-group { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin: 6px 16px; overflow: hidden; }
+    .session-group-header { padding: 8px 14px; font-size: 12px; color: var(--text-muted); cursor: pointer; display: flex; align-items: center; gap: 8px; }
+    .session-group-header:hover { background: var(--surface2); }
+
+    /* Settings */
+    .settings-scroll { flex: 1; overflow-y: auto; }
+    .settings-section { padding: 20px 24px; border-bottom: 1px solid var(--border); max-width: 640px; }
+    .settings-section h3 { font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+    .form-group input, .form-group select, .form-group textarea { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; color: var(--text); font-size: 14px; font-family: inherit; }
+    .form-group input:focus, .form-group select:focus, .form-group textarea:focus { outline: none; border-color: var(--accent); }
+    .form-group select option { background: var(--surface2); }
+    .form-group .hint { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+    .info-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
+    .info-box strong { color: var(--text); }
+    .info-box.ok { border-color: var(--accent2); color: var(--accent2); }
+    .info-box.err { border-color: var(--danger); color: var(--danger); }
+    .rule-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+    .rule-item { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; display: flex; align-items: flex-start; gap: 10px; }
+    .rule-item .rule-text { flex: 1; font-size: 13px; line-height: 1.5; }
+    .rule-item .rule-priority { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .preset-btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; color: var(--text-muted); cursor: pointer; font-size: 12px; }
+    .preset-btn:hover { border-color: var(--accent); color: var(--text); }
+
+    /* MCP Servers */
+    .mcp-list { flex: 1; overflow-y: auto; padding: 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+    .mcp-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .mcp-card-header { display: flex; align-items: center; gap: 10px; }
+    .mcp-card-name { font-weight: 600; flex: 1; }
+    .mcp-card-url { font-size: 12px; color: var(--text-muted); font-family: monospace; }
+    .mcp-tools { display: flex; flex-wrap: wrap; gap: 4px; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; font-size: 11px; color: var(--text-muted); }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .status-dot.on { background: var(--accent2); }
+    .status-dot.off { background: var(--text-muted); }
+    .mcp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .mcp-form { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; flex-direction: column; gap: 12px; margin: 0 24px 0; }
+    .mcp-form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .mcp-form-row input { flex: 1; min-width: 160px; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--text); font-size: 13px; }
+    .mcp-form-row input:focus { outline: none; border-color: var(--accent); }
+    .mcp-toolbar { display: flex; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+
+    /* Knowledge */
+    .knowledge-toolbar { display: flex; gap: 10px; padding: 12px 24px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .knowledge-list { flex: 1; overflow-y: auto; padding: 12px 24px; display: flex; flex-direction: column; gap: 8px; }
+    .knowledge-card { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; }
+    .knowledge-card .kterm { font-weight: 600; font-size: 13px; min-width: 140px; color: var(--accent2); }
+    .knowledge-card .kdesc { flex: 1; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+    .knowledge-card .ksource { font-size: 11px; color: var(--text-muted); }
+    .upload-zone { border: 2px dashed var(--border); border-radius: 10px; padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px; cursor: pointer; transition: border-color .15s; }
+    .upload-zone:hover { border-color: var(--accent); color: var(--text); }
+    .candidates-list { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; margin: 14px 0; }
+    .candidate-item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+    .candidate-item input[type=checkbox] { margin-top: 2px; flex-shrink: 0; }
+
+    /* Toast */
+    #toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 18px; font-size: 13px; z-index: 100; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    #toast.show { opacity: 1; }
+    #toast.ok { border-color: var(--accent2); color: var(--accent2); }
+    #toast.err { border-color: var(--danger); color: var(--danger); }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div id="sidebar-logo">kin-con <span>AI Agent Platform</span></div>
+  <nav>
+    <div class="nav-item active" data-page="chat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>チャット
+    </div>
+    <div class="nav-item" data-page="metrics">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>メトリクス
+    </div>
+    <div class="nav-item" data-page="logs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>ログ
+    </div>
+    <div class="nav-item" data-page="knowledge">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>辞書・ナレッジ
+    </div>
+    <div class="nav-item" data-page="mcpservers">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg>MCPサーバー
+    </div>
+    <div class="nav-item" data-page="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>設定
+    </div>
+  </nav>
+  <div id="mcp-status"><span id="mcp-dot"></span><span id="mcp-label">確認中...</span></div>
+</div>
+
+<div id="main">
+
+  <!-- Chat -->
+  <div id="page-chat" class="page active">
+    <div class="page-header">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>チャット
+    </div>
+    <div id="chat-messages"></div>
+    <form id="chat-form">
+      <textarea id="chat-input" placeholder="メッセージを入力… (Shift+Enter で改行)"></textarea>
+      <button id="chat-send" type="submit">送信</button>
+    </form>
+  </div>
+
+  <!-- Metrics -->
+  <div id="page-metrics" class="page">
+    <div class="page-header">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>メトリクス
+      <button class="btn" style="margin-left:auto;font-size:12px" onclick="loadMetrics()">更新</button>
+    </div>
+    <div class="metrics-scroll">
+      <div class="metrics-grid">
+        <div class="metric-card"><div class="label">総リクエスト数</div><div class="value" id="m-total">-</div></div>
+        <div class="metric-card"><div class="label">本日</div><div class="value" id="m-today">-</div></div>
+        <div class="metric-card"><div class="label" id="m-range-label">期間内</div><div class="value" id="m-range">-</div></div>
+      </div>
+      <div class="range-bar">
+        <button class="range-btn" data-range="5m">5分</button>
+        <button class="range-btn" data-range="10m">10分</button>
+        <button class="range-btn" data-range="30m">30分</button>
+        <button class="range-btn active" data-range="1h">1時間</button>
+        <button class="range-btn" data-range="6h">6時間</button>
+        <button class="range-btn" data-range="24h">24時間</button>
+        <button class="range-btn" data-range="1w">1週間</button>
+      </div>
+      <div class="charts-row">
+        <div class="chart-box">
+          <div class="chart-title">リクエスト数推移</div>
+          <canvas id="chart-timeseries" height="140"></canvas>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">ツール使用ランキング TOP5</div>
+          <canvas id="chart-tools" height="140"></canvas>
+        </div>
+      </div>
+      <div class="section-title">ツールランキング（詳細）</div>
+      <div id="tool-ranks"></div>
+    </div>
+  </div>
+
+  <!-- Logs -->
+  <div id="page-logs" class="page">
+    <div class="page-header">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>ログ
+      <button class="btn" style="margin-left:auto;font-size:12px" onclick="loadLogs()">更新</button>
+    </div>
+    <div class="logs-toolbar">
+      <input id="log-search" placeholder="メッセージ・ツール名で絞り込み..." oninput="filterLogs()">
+      <button class="btn small" id="group-toggle" onclick="toggleGrouping()">セッション別表示</button>
+    </div>
+    <div id="logs-table-wrap">
+      <table>
+        <thead><tr><th>日時</th><th>メッセージ</th><th>使用ツール</th><th>セッション</th></tr></thead>
+        <tbody id="logs-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Knowledge -->
+  <div id="page-knowledge" class="page">
+    <div class="page-header">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>辞書・ナレッジ
+      <button class="btn" style="margin-left:auto;font-size:12px" onclick="loadKnowledge()">更新</button>
+    </div>
+    <div class="knowledge-toolbar">
+      <button class="btn primary" onclick="toggleKnowledgeForm()">+ 用語を追加</button>
+      <button class="btn" onclick="toggleUploadPanel()">📄 ファイル解析</button>
+    </div>
+    <div id="knowledge-add-form" style="display:none; padding:12px 24px; border-bottom:1px solid var(--border);">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <input id="k-term" placeholder="用語名" style="flex:1;min-width:160px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:13px;">
+        <input id="k-desc" placeholder="説明" style="flex:2;min-width:220px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:13px;">
+        <button class="btn primary" onclick="addKnowledgeEntry()">追加</button>
+        <button class="btn" onclick="toggleKnowledgeForm()">キャンセル</button>
+      </div>
+    </div>
+    <div id="upload-panel" style="display:none; padding:12px 24px; border-bottom:1px solid var(--border);">
+      <div class="upload-zone" id="upload-zone">
+        クリックまたはドロップで .txt / .md / .pdf ファイルをアップロード
+        <br><span style="font-size:11px;">LLMが自動で用語を抽出します（スキャンPDF不可）</span>
+        <br><br>
+        <label id="file-select-label" style="background:var(--accent);color:#fff;padding:6px 16px;border-radius:6px;cursor:pointer;font-size:13px;display:inline-block;">
+          ファイルを選ぶ
+          <input type="file" id="file-input" accept=".txt,.md,.pdf" style="display:none" onchange="handleFileUpload(this)">
+        </label>
+      </div>
+      <div id="upload-status" style="display:none; margin-top:12px; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:8px; font-size:13px; text-align:center;">
+        <span id="upload-status-text">⏳ LLMが解析中です。しばらくお待ちください…（10〜30秒程度）</span>
+      </div>
+      <div id="upload-result" style="margin-top:12px;display:none;">
+        <div id="upload-result-header" style="font-size:13px;font-weight:600;margin-bottom:8px;"></div>
+        <div class="candidates-list" id="candidates-list"></div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn primary" onclick="bulkRegister()">選択を登録</button>
+          <button class="btn" onclick="document.getElementById('upload-result').style.display='none'">キャンセル</button>
+        </div>
+      </div>
+    </div>
+    <div class="knowledge-list" id="knowledge-list"><div class="empty-state">用語が登録されていません</div></div>
+  </div>
+
+  <!-- MCP Servers -->
+  <div id="page-mcpservers" class="page">
+    <div class="page-header">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg>MCPサーバー設定
+      <button class="btn" style="margin-left:auto;font-size:12px" onclick="loadMcpServers()">更新</button>
+    </div>
+    <div class="mcp-toolbar">
+      <button class="btn primary" onclick="toggleAddForm()">+ サーバーを追加</button>
+    </div>
+    <div id="mcp-add-form" class="mcp-form" style="display:none;">
+      <div style="font-size:13px;font-weight:600;">新しいMCPサーバーを追加</div>
+      <div class="mcp-form-row">
+        <input id="add-name" placeholder="サーバー名">
+        <input id="add-url" placeholder="URL（例: http://host:8001/mcp）">
+        <button class="btn primary" onclick="addMcpServer()">追加</button>
+        <button class="btn" onclick="toggleAddForm()">キャンセル</button>
+      </div>
+    </div>
+    <div class="mcp-list" id="mcp-list"></div>
+  </div>
+
+  <!-- Settings -->
+  <div id="page-settings" class="page">
+    <div class="page-header">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4"/></svg>設定
+    </div>
+    <div class="settings-scroll">
+
+      <!-- Rate Limit -->
+      <div class="settings-section">
+        <h3>レート制限</h3>
+        <div class="info-box">現在: <strong id="rl-current">-</strong> リクエスト/分 　最終更新: <span id="rl-updated">-</span></div>
+        <div class="form-group">
+          <label>リクエスト数制限（/分）</label>
+          <input type="number" id="rl-input" min="1" max="10000" value="10">
+          <div class="hint">制限を超えると 429 エラーが返ります。</div>
+        </div>
+        <button class="btn primary" onclick="saveRateLimit()">保存</button>
+      </div>
+
+      <!-- LLM Config -->
+      <div class="settings-section">
+        <h3>LLMサーバー設定</h3>
+        <div class="form-group">
+          <label>ホストURL</label>
+          <input type="text" id="llm-host" placeholder="http://localhost:11434">
+        </div>
+        <div class="form-group">
+          <label>モデル名</label>
+          <div class="presets" id="llm-presets"></div>
+          <input type="text" id="llm-model" placeholder="モデル名を入力または上から選択">
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn primary" onclick="saveLlmConfig()">保存</button>
+          <button class="btn" onclick="testLlmConfig()">疎通確認</button>
+        </div>
+        <div id="llm-test-result" style="margin-top:10px;display:none;" class="info-box"></div>
+      </div>
+
+      <!-- Absolute Rules -->
+      <div class="settings-section">
+        <h3>絶対ルール</h3>
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">エージェントが必ず従うルールを定義します。全リクエストのシステムプロンプトに自動挿入されます。</div>
+        <div class="rule-list" id="rule-list"></div>
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
+          <input type="text" id="rule-input" placeholder="ルール内容（例: 必ず日本語で回答すること）" style="flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:13px;">
+          <input type="number" id="rule-priority" placeholder="優先度" value="0" style="width:80px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-size:13px;">
+          <button class="btn primary" onclick="addRule()">追加</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+// --- Navigation ---
+const navItems = document.querySelectorAll('.nav-item');
+function navigate(name) {
+  navItems.forEach(n => n.classList.toggle('active', n.dataset.page === name));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + name));
+  if (name === 'metrics') loadMetrics();
+  if (name === 'logs') loadLogs();
+  if (name === 'settings') { loadRateLimit(); loadLlmConfig(); loadRules(); }
+  if (name === 'mcpservers') loadMcpServers();
+  if (name === 'knowledge') loadKnowledge();
+}
+navItems.forEach(n => n.addEventListener('click', () => navigate(n.dataset.page)));
+
+// --- Toast ---
+let toastTimer;
+function toast(msg, type) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show ' + (type || 'ok');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.className = '', 2500);
+}
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// --- MCP Status ---
+function checkMcpStatus() {
+  fetch('/api/tools').then(r => r.json()).then(d => {
+    var ok = (d.tools||[]).length > 0;
+    document.getElementById('mcp-dot').className = ok ? 'ok' : '';
+    document.getElementById('mcp-label').textContent = ok ? 'MCP: ' + d.tools.length + 'ツール' : 'MCP: 未接続';
+  }).catch(() => { document.getElementById('mcp-label').textContent = 'MCP: エラー'; });
+}
+checkMcpStatus();
+setInterval(checkMcpStatus, 30000);
+
+// --- Chat ---
+var chatMessages = document.getElementById('chat-messages');
+var chatInput = document.getElementById('chat-input');
+var chatSend = document.getElementById('chat-send');
+var currentSessionId = crypto.randomUUID();
+
+chatInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } });
+document.getElementById('chat-form').addEventListener('submit', e => { e.preventDefault(); sendChat(); });
+
+function appendMsg(cls, html) {
+  var div = document.createElement('div');
+  div.className = 'msg ' + cls;
+  div.innerHTML = html;
+  chatMessages.appendChild(div);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  return div;
+}
+
+async function sendChat() {
+  var msg = chatInput.value.trim();
+  if (!msg) return;
+  chatInput.value = '';
+  chatSend.disabled = true;
+  appendMsg('user', esc(msg));
+  var aDiv = appendMsg('assistant', '<em style="color:var(--text-muted)">考え中...</em>');
+  var textAccum = '', toolBlocks = [];
+  try {
+    var res = await fetch('/api/chat', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({message: msg, session_id: currentSessionId})
+    });
+    if (!res.ok) { var err = await res.json().catch(() => ({detail:res.statusText})); aDiv.className='msg error'; aDiv.textContent='エラー: '+(err.detail||res.statusText); return; }
+    var reader = res.body.getReader(), dec = new TextDecoder(), buf = '';
+    while (true) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      buf += dec.decode(chunk.value, {stream:true});
+      var lines = buf.split('\n'); buf = lines.pop();
+      for (var line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        var ev; try { ev = JSON.parse(line.slice(6)); } catch(e) { continue; }
+        if (ev.type==='text_delta') { textAccum+=ev.content; renderMsg(aDiv, textAccum, toolBlocks); }
+        else if (ev.type==='tool_use') { toolBlocks.push({name:ev.name, input:ev.input, output:null}); renderMsg(aDiv, textAccum, toolBlocks); }
+        else if (ev.type==='tool_result') { for (var j=toolBlocks.length-1;j>=0;j--) { if (toolBlocks[j].name===ev.name&&toolBlocks[j].output===null){toolBlocks[j].output=ev.output;break;} } renderMsg(aDiv, textAccum, toolBlocks); }
+        else if (ev.type==='error') { aDiv.className='msg error'; aDiv.textContent='エラー: '+ev.content; }
+      }
+    }
+    if (!textAccum && !toolBlocks.length) aDiv.innerHTML='<em style="color:var(--text-muted)">(応答なし)</em>';
+  } catch(e) { aDiv.className='msg error'; aDiv.textContent='接続エラー: '+e.message; }
+  finally { chatSend.disabled=false; chatInput.focus(); }
+}
+
+function renderMsg(div, text, toolBlocks) {
+  var html = text ? '<span>'+esc(text)+'</span>' : '';
+  for (var tb of toolBlocks) {
+    html += '<details class="tool-block"><summary>🔧 '+esc(tb.name)+'</summary><pre>Input:\n'+esc(JSON.stringify(tb.input,null,2))+'\n\nOutput:\n'+(tb.output!==null?esc(tb.output):'<em style="color:var(--text-muted)">実行中...</em>')+'</pre></details>';
+  }
+  div.innerHTML = html;
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+// --- Metrics ---
+var currentRange = '1h';
+var tsChart = null, toolChart = null;
+
+document.querySelectorAll('.range-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.range-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentRange = btn.dataset.range;
+    loadMetrics();
+  });
+});
+
+function loadMetrics() {
+  fetch('/api/metrics?range=' + currentRange).then(r => r.json()).then(d => {
+    document.getElementById('m-total').textContent = d.total_requests ?? '-';
+    document.getElementById('m-today').textContent = d.today_requests ?? '-';
+    document.getElementById('m-range').textContent = d.range_requests ?? '-';
+    document.getElementById('m-range-label').textContent = '期間内（' + currentRange + '）';
+
+    var ranks = document.getElementById('tool-ranks');
+    if (!d.top_tools || !d.top_tools.length) {
+      ranks.innerHTML = '<div class="empty-state">ツール使用履歴なし</div>';
+    } else {
+      ranks.innerHTML = d.top_tools.map((t,i) =>
+        '<div class="tool-rank"><span class="rank">'+(i+1)+'</span><span class="tname">'+esc(t.name)+'</span><span class="tcount">'+t.count+'回</span></div>'
+      ).join('');
+    }
+
+    renderTimeSeriesChart(d.time_series || []);
+    renderToolChart(d.top_tools || []);
+  }).catch(() => toast('メトリクス取得エラー', 'err'));
+}
+
+function renderTimeSeriesChart(data) {
+  var ctx = document.getElementById('chart-timeseries').getContext('2d');
+  if (tsChart) tsChart.destroy();
+  tsChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.label),
+      datasets: [{
+        label: 'リクエスト数',
+        data: data.map(d => d.count),
+        borderColor: '#6c63ff', backgroundColor: 'rgba(108,99,255,0.1)',
+        tension: 0.3, fill: true, pointRadius: 2,
+      }]
+    },
+    options: {
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#7c8298', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: '#2e3148' } },
+        y: { ticks: { color: '#7c8298', font: { size: 10 } }, grid: { color: '#2e3148' }, beginAtZero: true },
+      }
+    }
+  });
+}
+
+function renderToolChart(tools) {
+  var ctx = document.getElementById('chart-tools').getContext('2d');
+  if (toolChart) toolChart.destroy();
+  if (!tools.length) return;
+  toolChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: tools.map(t => t.name),
+      datasets: [{
+        label: '使用回数',
+        data: tools.map(t => t.count),
+        backgroundColor: 'rgba(74,222,128,0.6)', borderColor: '#4ade80', borderWidth: 1,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#7c8298', font: { size: 10 } }, grid: { color: '#2e3148' }, beginAtZero: true },
+        y: { ticks: { color: '#7c8298', font: { size: 10 } }, grid: { display: false } },
+      }
+    }
+  });
+}
+
+// --- Logs ---
+var allLogs = [], groupingEnabled = false;
+
+function loadLogs() {
+  fetch('/api/logs').then(r => r.json()).then(d => { allLogs = d.logs || []; renderLogs(); }).catch(() => toast('ログ取得エラー', 'err'));
+}
+function filterLogs() { renderLogs(); }
+
+function toggleGrouping() {
+  groupingEnabled = !groupingEnabled;
+  document.getElementById('group-toggle').textContent = groupingEnabled ? '通常表示' : 'セッション別表示';
+  renderLogs();
+}
+
+function renderLogs() {
+  var q = document.getElementById('log-search').value.toLowerCase();
+  var filtered = allLogs.filter(l =>
+    (l.message||'').toLowerCase().includes(q) ||
+    (l.tools_used||[]).some(t => t.toLowerCase().includes(q))
+  );
+  var container = document.getElementById('logs-table-wrap');
+  if (groupingEnabled) {
+    renderGroupedLogs(filtered, container);
+  } else {
+    container.innerHTML = '<table><thead><tr><th>日時</th><th>メッセージ</th><th>使用ツール</th><th>セッション</th></tr></thead><tbody id="logs-tbody"></tbody></table>';
+    var tbody = document.getElementById('logs-tbody');
+    if (!filtered.length) { tbody.innerHTML = '<tr><td colspan="4" class="empty-state">ログなし</td></tr>'; return; }
+    tbody.innerHTML = filtered.map(l => {
+      var tools = (l.tools_used||[]).map(t => '<span class="tag">'+esc(t)+'</span>').join('');
+      var sid = (l.session_id||'').slice(0,8);
+      var msg = l.message||''; if (msg.length>60) msg=msg.slice(0,60)+'…';
+      return '<tr><td class="mono">'+esc(l.created_at||'')+'</td><td>'+esc(msg)+'</td><td>'+tools+'</td><td class="mono">'+esc(sid)+'...</td></tr>';
+    }).join('');
+  }
+}
+
+function renderGroupedLogs(logs, container) {
+  var groups = {};
+  logs.forEach(l => {
+    var sid = l.session_id || 'unknown';
+    if (!groups[sid]) groups[sid] = [];
+    groups[sid].push(l);
+  });
+  var html = '';
+  for (var [sid, items] of Object.entries(groups)) {
+    html += '<div class="session-group"><div class="session-group-header" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display===\'none\'?\'block\':\'none\'">▶ セッション: '+esc(sid.slice(0,8))+'... （'+items.length+'件）</div><div style="display:none"><table><thead><tr><th>日時</th><th>メッセージ</th><th>使用ツール</th></tr></thead><tbody>';
+    items.forEach(l => {
+      var tools = (l.tools_used||[]).map(t => '<span class="tag">'+esc(t)+'</span>').join('');
+      var msg = l.message||''; if(msg.length>60)msg=msg.slice(0,60)+'…';
+      html += '<tr><td class="mono">'+esc(l.created_at||'')+'</td><td>'+esc(msg)+'</td><td>'+tools+'</td></tr>';
+    });
+    html += '</tbody></table></div></div>';
+  }
+  container.innerHTML = html || '<div class="empty-state">ログなし</div>';
+}
+
+// --- Rate Limit ---
+function loadRateLimit() {
+  fetch('/api/rate-limit').then(r => r.json()).then(d => {
+    document.getElementById('rl-current').textContent = d.requests_per_minute;
+    document.getElementById('rl-updated').textContent = d.updated_at || '-';
+    document.getElementById('rl-input').value = d.requests_per_minute;
+  }).catch(() => toast('レート制限設定の取得エラー', 'err'));
+}
+function saveRateLimit() {
+  var v = parseInt(document.getElementById('rl-input').value, 10);
+  if (!v || v < 1) { toast('1以上の値を入力してください', 'err'); return; }
+  fetch('/api/rate-limit', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({requests_per_minute:v}) })
+    .then(r => { if(!r.ok) throw new Error(r.statusText); toast('保存しました'); loadRateLimit(); })
+    .catch(e => toast('保存エラー: '+e.message, 'err'));
+}
+
+// --- LLM Config ---
+function loadLlmConfig() {
+  fetch('/api/llm-config').then(r => r.json()).then(d => {
+    if (d.current) {
+      document.getElementById('llm-host').value = d.current.host_url || '';
+      document.getElementById('llm-model').value = d.current.model_name || '';
+    }
+    var presets = document.getElementById('llm-presets');
+    presets.innerHTML = (d.presets||[]).map(p =>
+      '<button class="preset-btn" onclick="document.getElementById(\'llm-model\').value=\''+esc(p.name)+'\'" title="'+esc(p.description)+'">'+esc(p.name)+'</button>'
+    ).join('');
+  }).catch(() => toast('LLM設定の取得エラー', 'err'));
+}
+function saveLlmConfig() {
+  var host = document.getElementById('llm-host').value.trim();
+  var model = document.getElementById('llm-model').value.trim();
+  if (!host || !model) { toast('ホストURLとモデル名を入力してください', 'err'); return; }
+  fetch('/api/llm-config', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({host_url:host, model_name:model}) })
+    .then(r => { if(!r.ok) throw new Error(r.statusText); toast('LLM設定を保存しました'); })
+    .catch(e => toast('保存エラー: '+e.message, 'err'));
+}
+function testLlmConfig() {
+  var host = document.getElementById('llm-host').value.trim();
+  var model = document.getElementById('llm-model').value.trim();
+  var result = document.getElementById('llm-test-result');
+  result.style.display = 'block';
+  result.className = 'info-box';
+  result.textContent = '確認中...';
+  fetch('/api/llm-config/test', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({host_url:host, model_name:model}) })
+    .then(r => r.json()).then(d => {
+      if (d.reachable && d.model_available) { result.className='info-box ok'; result.textContent='✓ 接続OK・モデル確認済み'; }
+      else if (d.reachable && !d.model_available) { result.className='info-box err'; result.textContent='接続OK だがモデル「'+model+'」が見つかりません。利用可能: '+d.available_models.join(', '); }
+      else { result.className='info-box err'; result.textContent='接続失敗: '+d.error; }
+    }).catch(e => { result.className='info-box err'; result.textContent='エラー: '+e.message; });
+}
+
+// --- Agent Rules ---
+function loadRules() {
+  fetch('/api/agent-rules').then(r => r.json()).then(d => {
+    var list = document.getElementById('rule-list');
+    if (!d.rules || !d.rules.length) { list.innerHTML = '<div style="color:var(--text-muted);font-size:13px;">ルールがありません</div>'; return; }
+    list.innerHTML = d.rules.map(r =>
+      '<div class="rule-item"><div style="flex:1"><div class="rule-text">'+esc(r.content)+'</div><div class="rule-priority">優先度: '+r.priority+' 　'+(!r.enabled?'<span style="color:var(--warn)">無効</span>':'')+'</div></div>' +
+      '<button class="btn small danger" onclick="deleteRule('+r.id+')">削除</button></div>'
+    ).join('');
+  }).catch(() => toast('ルール取得エラー', 'err'));
+}
+function addRule() {
+  var content = document.getElementById('rule-input').value.trim();
+  var priority = parseInt(document.getElementById('rule-priority').value, 10) || 0;
+  if (!content) { toast('ルール内容を入力してください', 'err'); return; }
+  fetch('/api/agent-rules', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({content, priority}) })
+    .then(r => { if(!r.ok) throw new Error(r.statusText); document.getElementById('rule-input').value=''; toast('ルールを追加しました'); loadRules(); })
+    .catch(e => toast('追加エラー: '+e.message, 'err'));
+}
+function deleteRule(id) {
+  if (!confirm('このルールを削除しますか？')) return;
+  fetch('/api/agent-rules/'+id, {method:'DELETE'})
+    .then(() => { toast('削除しました'); loadRules(); })
+    .catch(e => toast('削除エラー: '+e.message, 'err'));
+}
+
+// --- MCP Servers ---
+function loadMcpServers() {
+  fetch('/api/mcp-servers').then(r => r.json()).then(d => renderMcpServers(d.servers||[])).catch(() => toast('MCPサーバー一覧取得エラー', 'err'));
+}
+function renderMcpServers(servers) {
+  var list = document.getElementById('mcp-list');
+  if (!servers.length) { list.innerHTML = '<div class="empty-state">MCPサーバーが登録されていません。</div>'; return; }
+  list.innerHTML = servers.map(s => {
+    var toolsHtml = (s.tools&&s.tools.length) ? '<div class="mcp-tools">'+s.tools.map(t => '<span class="badge">🔧 '+esc(t.name)+'</span>').join('')+'</div>' : '<div style="font-size:12px;color:var(--text-muted)">ツール未同期</div>';
+    var syncedAt = s.synced_at ? '<span style="font-size:11px;color:var(--text-muted)">最終同期: '+esc(s.synced_at)+'</span>' : '';
+    return '<div class="mcp-card"><div class="mcp-card-header"><span class="status-dot '+(s.enabled?'on':'off')+'"></span><span class="mcp-card-name">'+esc(s.name)+'</span>'+syncedAt+'</div><div class="mcp-card-url">'+esc(s.url)+'</div>'+toolsHtml+'<div class="mcp-actions"><button class="btn" onclick="syncServer('+s.id+')">同期</button><button class="btn" onclick="toggleServer('+s.id+','+s.enabled+')">'+(s.enabled?'無効化':'有効化')+'</button><button class="btn danger" onclick="deleteServer('+s.id+')">削除</button></div></div>';
+  }).join('');
+}
+function toggleAddForm() { var f=document.getElementById('mcp-add-form'); f.style.display=f.style.display==='none'?'flex':'none'; if(f.style.display!=='none')document.getElementById('add-name').focus(); }
+function addMcpServer() {
+  var name=document.getElementById('add-name').value.trim(), url=document.getElementById('add-url').value.trim();
+  if(!name||!url){toast('名前とURLを入力してください','err');return;}
+  fetch('/api/mcp-servers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,url})})
+    .then(r=>{if(!r.ok)return r.json().then(e=>{throw new Error(e.detail||r.statusText);}); document.getElementById('add-name').value=''; document.getElementById('add-url').value=''; toggleAddForm(); toast('サーバーを追加しました'); loadMcpServers(); checkMcpStatus();})
+    .catch(e=>toast('追加エラー: '+e.message,'err'));
+}
+function syncServer(id) { toast('同期中...'); fetch('/api/mcp-servers/'+id+'/sync',{method:'POST'}).then(r=>{if(!r.ok)return r.json().then(e=>{throw new Error(e.detail||r.statusText);}); return r.json();}).then(d=>{toast('同期完了: '+d.tools.length+'ツール取得'); loadMcpServers(); checkMcpStatus();}).catch(e=>toast('同期エラー: '+e.message,'err')); }
+function toggleServer(id,current) { fetch('/api/mcp-servers/'+id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:!current})}).then(()=>{loadMcpServers();checkMcpStatus();}).catch(e=>toast('更新エラー: '+e.message,'err')); }
+function deleteServer(id) { if(!confirm('このMCPサーバーを削除しますか？'))return; fetch('/api/mcp-servers/'+id,{method:'DELETE'}).then(()=>{toast('削除しました');loadMcpServers();checkMcpStatus();}).catch(e=>toast('削除エラー: '+e.message,'err')); }
+
+// --- Knowledge ---
+function loadKnowledge() {
+  fetch('/api/knowledge').then(r => r.json()).then(d => {
+    var list = document.getElementById('knowledge-list');
+    if (!d.entries || !d.entries.length) { list.innerHTML = '<div class="empty-state">用語が登録されていません</div>'; return; }
+    list.innerHTML = d.entries.map(e =>
+      '<div class="knowledge-card"><div class="kterm">'+esc(e.term)+'</div><div><div class="kdesc">'+esc(e.description)+'</div>'+(e.source?'<div class="ksource">出典: '+esc(e.source)+'</div>':'')+'</div><button class="btn small danger" onclick="deleteKnowledge('+e.id+')">削除</button></div>'
+    ).join('');
+  }).catch(() => toast('辞書取得エラー', 'err'));
+}
+function toggleKnowledgeForm() { var f=document.getElementById('knowledge-add-form'); f.style.display=f.style.display==='none'?'block':'none'; }
+function toggleUploadPanel() { var f=document.getElementById('upload-panel'); f.style.display=f.style.display==='none'?'block':'none'; }
+function addKnowledgeEntry() {
+  var term=document.getElementById('k-term').value.trim(), desc=document.getElementById('k-desc').value.trim();
+  if(!term||!desc){toast('用語と説明を入力してください','err');return;}
+  fetch('/api/knowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({term,description:desc})})
+    .then(r=>{if(!r.ok)throw new Error(r.statusText); document.getElementById('k-term').value=''; document.getElementById('k-desc').value=''; toast('用語を登録しました'); loadKnowledge();})
+    .catch(e=>toast('登録エラー: '+e.message,'err'));
+}
+function deleteKnowledge(id) {
+  if(!confirm('この用語を削除しますか？'))return;
+  fetch('/api/knowledge/'+id,{method:'DELETE'}).then(()=>{toast('削除しました');loadKnowledge();}).catch(e=>toast('削除エラー: '+e.message,'err'));
+}
+
+var uploadCandidates = [];
+function handleFileUpload(input) {
+  var file = input.files[0]; if (!file) return;
+  uploadFile(file);
+  input.value = '';
+}
+function uploadFile(file) {
+  var statusEl = document.getElementById('upload-status');
+  var statusText = document.getElementById('upload-status-text');
+  var resultEl = document.getElementById('upload-result');
+  var label = document.getElementById('file-select-label');
+  // 処理開始: ボタン無効化・進捗表示
+  label.style.pointerEvents = 'none';
+  label.style.opacity = '0.5';
+  statusEl.style.display = 'block';
+  statusText.textContent = '⏳ LLMが解析中です。しばらくお待ちください…（10〜30秒程度）';
+  statusEl.style.borderColor = 'var(--border)';
+  resultEl.style.display = 'none';
+
+  var fd = new FormData(); fd.append('file', file);
+  fetch('/api/knowledge/upload', {method:'POST', body:fd})
+    .then(r => { if(!r.ok) return r.json().then(e=>{throw new Error(e.detail||r.statusText);}); return r.json(); })
+    .then(d => {
+      uploadCandidates = d.candidates || [];
+      label.style.pointerEvents = '';
+      label.style.opacity = '';
+      if (!uploadCandidates.length) {
+        statusText.textContent = '⚠️ 用語を抽出できませんでした。別のファイルを試してください。';
+        statusEl.style.borderColor = '#e74c3c';
+        return;
+      }
+      statusText.textContent = '✅ ' + uploadCandidates.length + '件の用語を抽出しました。チェックして「選択を登録」を押してください。';
+      statusEl.style.borderColor = '#27ae60';
+      var clist = document.getElementById('candidates-list');
+      document.getElementById('upload-result-header').textContent = '抽出された用語候補（チェックして登録）';
+      clist.innerHTML = uploadCandidates.map((c,i) =>
+        '<div class="candidate-item"><input type="checkbox" id="c'+i+'" checked><div><div style="font-weight:600;font-size:13px;">'+esc(c.term)+'</div><div style="font-size:12px;color:var(--text-muted);">'+esc(c.description)+'</div></div></div>'
+      ).join('');
+      resultEl.style.display = 'block';
+    }).catch(function(e) {
+      label.style.pointerEvents = '';
+      label.style.opacity = '';
+      statusText.textContent = '❌ エラー: ' + e.message;
+      statusEl.style.borderColor = '#e74c3c';
+    });
+}
+(function() {
+  var zone = document.getElementById('upload-zone');
+  if (!zone) return;
+  zone.addEventListener('dragover', function(e) { e.preventDefault(); zone.style.borderColor='var(--accent)'; });
+  zone.addEventListener('dragleave', function() { zone.style.borderColor=''; });
+  zone.addEventListener('drop', function(e) {
+    e.preventDefault(); zone.style.borderColor='';
+    var file = e.dataTransfer.files[0]; if (file) uploadFile(file);
+  });
+})();
+
+function bulkRegister() {
+  var selected = uploadCandidates.filter((_,i) => document.getElementById('c'+i)?.checked);
+  if (!selected.length) { toast('用語を選択してください', 'err'); return; }
+  fetch('/api/knowledge/bulk', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({entries:selected})})
+    .then(r => r.json()).then(d => { toast(d.created+'件を登録しました'); document.getElementById('upload-result').style.display='none'; loadKnowledge(); })
+    .catch(e=>toast('登録エラー: '+e.message,'err'));
+}
+</script>
+</body>
+</html>
