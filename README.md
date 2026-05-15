@@ -13,13 +13,19 @@ LLM（Ollama）× MCP（Model Context Protocol）× LangGraph によるセルフ
 ![チャット画面](README_images/chat.png)
 
 ### メトリクス
-![メトリクス画面](README_images/metrics.png)
+![メトリクス画面](README_images/metric.png)
 
 ### 辞書・ナレッジ（RAG）
-![辞書・ナレッジ画面](README_images/knowledge.png)
+![辞書・ナレッジ画面](README_images/naregi.png)
 
 ### 設定画面
 ![設定画面](README_images/settings.png)
+
+### MCPサーバー管理
+![MCPサーバー画面](README_images/mcp.png)
+
+### ログ
+![ログ画面](README_images/log.png)
 
 ---
 
