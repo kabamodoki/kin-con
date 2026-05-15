@@ -3,8 +3,6 @@
 **自律AIエージェント実行基盤のOSS。**  
 LLM（Ollama）× MCP（Model Context Protocol）× LangGraph によるセルフホスト型エージェント環境。
 
-> SoftBank Agentic Star のようなエージェント基盤を、自分のマシンで動かすことをコンセプトにしています。
-
 ---
 
 ## スクリーンショット
